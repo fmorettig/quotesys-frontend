@@ -29,7 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final url = Uri.parse('https://quotesys-backend.onrender.com/api/auth/login');
+      final url = Uri.parse('http://127.0.0.1:8000/api/auth/login');
 
       final response = await http
           .post(
@@ -191,40 +191,32 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
                 
-                const SizedBox(height: 15),
-                const Text(
-                  "By: Filippo Moretti",
-                  style: TextStyle(
-                    color: Colors.blueGrey,
-                    fontSize: 12,
-                    fontStyle: FontStyle.italic,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-
-                const SizedBox(height: 25),
-                
-                // --- SECCIÓN DE REDES SOCIALES ---
-                /*Row(
-                 mainAxisAlignment: MainAxisAlignment.center,
-                 children: [
-                    _buildSocialIcon(
-                      icon: Icons.language_rounded,
-                      onTap: () => _abrirUrl('https://www.ejemplo.com'),
-                    ),
-                    const SizedBox(width: 20),
-                    _buildSocialIcon(
-                      icon: Icons.camera_alt_outlined,
-                      onTap: () => _abrirUrl('https://www.instagram.com/filippomorettig'),
-                    ),
-                    const SizedBox(width: 20),
-                    _buildSocialIcon(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      onTap: () => _abrirUrl('https://wa.me/04145045002'),
-                    ),
-                  ],
-                ),*/
-                const SizedBox(height: 30),
+const SizedBox(height: 20),
+Column(
+  children: [
+    const Text(
+      "Desarrollado por",
+      style: TextStyle(
+        color: Colors.blueGrey,
+        fontSize: 11,
+        letterSpacing: 0.5,
+      ),
+    ),
+    const SizedBox(height: 8),
+    Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Image.asset(
+        'assets/personal_monotipo1.png',
+        height: 22,
+        fit: BoxFit.contain,
+      ),
+    ),
+  ],
+),
               ],
             ),
           ),

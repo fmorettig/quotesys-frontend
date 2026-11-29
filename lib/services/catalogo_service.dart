@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/catalogo_model.dart'; // <--- Importa tu modelo
 
 class CatalogoService {
-  final String urlBase = "https://quotesys-backend.onrender.com/catalogo";
+  final String urlBase = "http://127.0.0.1:8000/catalogo";
 
   Future<List<CatalogoItem>> getAll() async {
     try {

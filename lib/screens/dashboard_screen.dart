@@ -3,12 +3,18 @@ import 'package:intl/intl.dart';
 import '../theme/app_colors.dart';
 import '../models/presupuesto_model.dart';
 import '../services/presupuesto_service.dart';
+import '../services/config_service.dart';
 import 'detalle_presupuesto_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
-  final String nombreUsuario; // Nuevo campo para recibir el nombre dinámico
+  final String nombreUsuario;
+  final VoidCallback? onIrACotizar;
 
-  const DashboardScreen({super.key, required this.nombreUsuario}); // Constructor actualizado
+  const DashboardScreen({
+    super.key,
+    required this.nombreUsuario,
+    this.onIrACotizar,
+  });
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -16,18 +22,27 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final PresupuestoService _service = PresupuestoService();
-  // La variable ahora toma el valor del widget superior
-  late String nombreUsuario; 
+  late String nombreUsuario;
 
-  double tasaDolar = 1.0;
   bool cargandoTasa = true;
   Future<List<Presupuesto>>? _futurePresupuestos;
 
   @override
   void initState() {
     super.initState();
-    nombreUsuario = widget.nombreUsuario; // Inicializamos con el nombre recibido
+    nombreUsuario = widget.nombreUsuario;
     _cargarDatosIniciales();
+    ConfigService.presupuestosVersion.addListener(_onPresupuestosChanged);
+  }
+
+  void _onPresupuestosChanged() {
+    if (mounted) _refreshData();
+  }
+
+  @override
+  void dispose() {
+    ConfigService.presupuestosVersion.removeListener(_onPresupuestosChanged);
+    super.dispose();
   }
 
   void _cargarDatosIniciales() {
@@ -38,21 +53,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _cargarTasa() async {
-    try {
-      final config = await _service.obtenerTasaConfig();
-      if (mounted) {
-        setState(() {
-          tasaDolar = config.tasaDolar;
-          cargandoTasa = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          tasaDolar = 36.50; // Tasa de respaldo
-          cargandoTasa = false;
-        });
-      }
+    await ConfigService.cargarTasa();
+    if (mounted) {
+      setState(() => cargandoTasa = false);
     }
   }
 
@@ -65,7 +68,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Formateo de fecha en español
     String fechaActual = DateFormat(
       "EEEE, dd 'de' MMMM yyyy",
       'es',
@@ -95,13 +97,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ],
         ),
-        actions: [
-          _buildTasaChip(),
-          IconButton(
-            onPressed: _refreshData,
-            icon: const Icon(Icons.refresh, color: Color(0xFF00E676)),
-          ),
-        ],
+        actions: [_buildTasaChip(), const SizedBox(width: 8)],
       ),
       body: RefreshIndicator(
         onRefresh: _refreshData,
@@ -155,9 +151,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
                   const SizedBox(height: 25),
-
                   _buildActionButton(context),
-
                   const SizedBox(height: 35),
                   const Text(
                     "INDICADORES",
@@ -169,7 +163,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
                   const SizedBox(height: 15),
-
                   Row(
                     children: [
                       _buildStatCard(
@@ -191,7 +184,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 35),
                   _buildSeccionRecientes(listaReciente),
                 ],
@@ -208,11 +200,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       width: double.infinity,
       height: 55,
       child: ElevatedButton.icon(
-        onPressed:
-            () => Navigator.pushNamed(
+        onPressed: () {
+          if (widget.onIrACotizar != null) {
+            widget.onIrACotizar!();
+          } else {
+            Navigator.pushNamed(
               context,
               '/crear_presupuesto',
-            ).then((_) => _refreshData()),
+            ).then((_) => _refreshData());
+          }
+        },
         icon: const Icon(Icons.add, color: Colors.black),
         label: const Text(
           "NUEVO PRESUPUESTO",
@@ -240,24 +237,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
         border: Border.all(color: const Color(0xFF00E676).withOpacity(0.3)),
       ),
       child: Center(
-        child:
-            cargandoTasa
-                ? const SizedBox(
-                  width: 10,
-                  height: 10,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Color(0xFF00E676),
-                  ),
-                )
-                : Text(
-                  "BCV: ${tasaDolar.toStringAsFixed(2)}",
+        child: ValueListenableBuilder<bool>(
+          valueListenable: ConfigService.cargandoTasa,
+          builder: (context, cargando, _) {
+            if (cargando) {
+              return const SizedBox(
+                width: 10,
+                height: 10,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Color(0xFF00E676),
+                ),
+              );
+            }
+            return ValueListenableBuilder<double>(
+              valueListenable: ConfigService.tasaNotifier,
+              builder: (context, tasa, _) {
+                return Text(
+                  "BCV: ${tasa.toStringAsFixed(2)}",
                   style: const TextStyle(
                     color: Color(0xFF00E676),
                     fontWeight: FontWeight.bold,
                     fontSize: 11,
                   ),
-                ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -352,10 +359,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => DetallePresupuestoScreen(
-          presupuesto: p,
-          usuarioNombre: widget.nombreUsuario,
-        ),
+                builder:
+                    (context) => DetallePresupuestoScreen(
+                      presupuesto: p,
+                      usuarioNombre: widget.nombreUsuario,
+                    ),
               ),
             ).then((_) => _refreshData()),
         borderRadius: BorderRadius.circular(15),

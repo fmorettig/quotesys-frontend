@@ -5,16 +5,17 @@ import 'catalogo_screen.dart';
 import 'dashboard_screen.dart';
 import 'settings_screen.dart';
 import 'presupuesto_screen.dart';
+import '../services/config_service.dart';
 
 class MainScreen extends StatefulWidget {
   // 1. Ahora recibimos AMBOS datos desde el Login
-  final String nombreUsuario; 
+  final String nombreUsuario;
   final String usuarioActual;
-  final int usuarioId; 
+  final int usuarioId;
 
   const MainScreen({
-    super.key, 
-    required this.nombreUsuario, 
+    super.key,
+    required this.nombreUsuario,
     required this.usuarioId,
     required this.usuarioActual,
   });
@@ -30,15 +31,22 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
-    // 2. Pasamos los datos correspondientes a cada pantalla
+    ConfigService.cargarTasa();
+    ConfigService.usuarioActualNombre = widget.nombreUsuario;
+
     _screens = [
-      DashboardScreen(nombreUsuario: widget.nombreUsuario), 
+      DashboardScreen(
+        nombreUsuario: widget.nombreUsuario,
+        onIrACotizar: () => setState(() => _selectedIndex = 3),
+      ),
       const ClientesScreen(),
       const CatalogoScreen(),
-      PresupuestoScreen(usuarioNombre: widget.nombreUsuario),
-      // AQUÍ PASAMOS LOS DATOS REQUERIDOS
+      PresupuestoScreen(
+        usuarioNombre: widget.nombreUsuario,
+        onPresupuestoGuardado: () => setState(() => _selectedIndex = 0),
+      ),
       SettingsScreen(
-        usuarioId: widget.usuarioId, 
+        usuarioId: widget.usuarioId,
         nombreInicial: widget.nombreUsuario,
         usuarioInicial: widget.usuarioActual,
       ),
@@ -52,13 +60,10 @@ class _MainScreenState extends State<MainScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.bg,
-      extendBody: true, 
+      extendBody: true,
       body: Stack(
         children: [
-          IndexedStack(
-            index: _selectedIndex, 
-            children: _screens
-          ),
+          IndexedStack(index: _selectedIndex, children: _screens),
 
           Align(
             alignment: Alignment.bottomCenter,
@@ -108,7 +113,11 @@ class _MainScreenState extends State<MainScreen> {
                       children: [
                         _buildNavItem(0, Icons.grid_view_rounded, "Dash"),
                         _buildNavItem(1, Icons.group_outlined, "Clientes"),
-                        _buildNavItem(2, Icons.inventory_2_outlined, "Catálogo"),
+                        _buildNavItem(
+                          2,
+                          Icons.inventory_2_outlined,
+                          "Catálogo",
+                        ),
                         _buildNavItem(3, Icons.description_outlined, "Cotizar"),
                         _buildNavItem(4, Icons.settings_outlined, "Ajustes"),
                       ],

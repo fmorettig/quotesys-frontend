@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import '../theme/app_colors.dart';
 import '../services/catalogo_service.dart';
 import '../models/catalogo_model.dart';
+import '../services/config_service.dart';
 
 class CatalogoScreen extends StatefulWidget {
   const CatalogoScreen({super.key});
@@ -20,7 +19,7 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
 
   bool _isLoading = true;
   String _filtroActual = 'TODOS';
-  double _tasaActual = 1.0;
+  
 
   final TextEditingController _nombreCtrl = TextEditingController();
   final TextEditingController _precioCtrl = TextEditingController();
@@ -49,34 +48,20 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchData() async {
-    if (!mounted) return;
-    setState(() => _isLoading = true);
+Future<void> _fetchData() async {
+  if (!mounted) return;
+  setState(() => _isLoading = true);
 
-    final data = await _service.getAll();
+  final data = await _service.getAll();
+  await ConfigService.cargarTasa();
 
-    double tasaCargada = 1.0;
-    try {
-      final resTasa = await http
-          .get(Uri.parse("https://quotesys-backend.onrender.com/config/tasa"))
-          .timeout(const Duration(seconds: 3));
-      if (resTasa.statusCode == 200) {
-        final Map<String, dynamic> body = jsonDecode(resTasa.body);
-        tasaCargada = (body['tasa_dolar'] as num).toDouble();
-      }
-    } catch (e) {
-      debugPrint("Error obteniendo tasa: $e");
-    }
-
-    if (!mounted) return;
-
-    setState(() {
-      _allItems = data;
-      _tasaActual = tasaCargada;
-      _aplicarFiltros();
-      _isLoading = false;
-    });
-  }
+  if (!mounted) return;
+  setState(() {
+    _allItems = data;
+    _aplicarFiltros();
+    _isLoading = false;
+  });
+}
 
   void _aplicarFiltros() {
     setState(() {
@@ -120,36 +105,39 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
           const SizedBox(width: 10),
         ],
       ),
-      body: Column(
-        children: [
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.05),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.sync_alt_rounded,
-                  size: 14,
-                  color: AppColors.primary,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  "Tasa BCV: ${_tasaActual.toStringAsFixed(2)} Bs.",
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
+body: ValueListenableBuilder<double>(
+  valueListenable: ConfigService.tasaNotifier,
+  builder: (context, tasaActual, _) {
+    return Column(
+      children: [
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(15),
           ),
-          const SizedBox(height: 15),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.sync_alt_rounded,
+                size: 14,
+                color: AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                "Tasa BCV: ${tasaActual.toStringAsFixed(2)} Bs.",
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
+         const SizedBox(height: 15),
           _buildFiltros(),
           Padding(
             padding: const EdgeInsets.fromLTRB(25, 20, 20, 10),
@@ -211,14 +199,15 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
                           color: Colors.white.withOpacity(0.05),
                           height: 1,
                         ),
-                        itemBuilder: (context, i) => _itemRow(_filteredItems[i]),
+                        itemBuilder: (context, i) => _itemRow(_filteredItems[i], tasaActual),
                       ),
           ),
-        ],
-      ),
-    );
+],
+          ); // cierra Column
+        }, // cierra builder
+      ), // cierra ValueListenableBuilder
+    ); // cierra Scaffold
   }
-
   Widget _buildFiltros() {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -263,8 +252,8 @@ class _CatalogoScreenState extends State<CatalogoScreen> {
     );
   }
 
-  Widget _itemRow(CatalogoItem item) {
-    double precioBs = item.precio * _tasaActual;
+Widget _itemRow(CatalogoItem item, double tasaActual) {
+  double precioBs = item.precio * tasaActual;
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 12),

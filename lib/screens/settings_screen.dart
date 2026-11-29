@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../theme/app_colors.dart';
+import '../services/config_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final int usuarioId;
@@ -78,45 +79,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  // --- LÓGICA EXISTENTE ---
-  Future<void> _loadCurrentConfig() async {
-    try {
-      final res = await http.get(Uri.parse("https://quotesys-backend.onrender.com/config/tasa"));
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (!mounted) return;
-        setState(() {
-          _tasaCtrl.text = data['tasa_dolar'].toString();
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
+Future<void> _loadCurrentConfig() async {
+  final tasa = await ConfigService.cargarTasa();
+  if (!mounted) return;
+  setState(() {
+    _tasaCtrl.text = tasa.toString();
+    _isLoading = false;
+  });
+}
+
+Future<void> _saveConfig() async {
+  if (_tasaCtrl.text.isEmpty) return;
+  FocusScope.of(context).unfocus();
+  setState(() => _isSavingTasa = true);
+  try {
+    double? tasaNum = double.tryParse(_tasaCtrl.text.replaceAll(',', '.'));
+    if (tasaNum == null || tasaNum <= 0) throw Exception("Tasa inválida");
+
+    final actualizado = await ConfigService.actualizarTasa(tasaNum);
+    if (actualizado) {
+      _mostrarSnackBar("Tasa actualizada", Colors.green);
+    } else {
+      throw Exception("No se pudo actualizar la tasa");
     }
+  } catch (e) {
+    _mostrarSnackBar(e.toString(), AppColors.error);
+  } finally {
+    if (mounted) setState(() => _isSavingTasa = false);
   }
-
-  Future<void> _saveConfig() async {
-    if (_tasaCtrl.text.isEmpty) return;
-    FocusScope.of(context).unfocus();
-    setState(() => _isSavingTasa = true);
-    try {
-      double? tasaNum = double.tryParse(_tasaCtrl.text.replaceAll(',', '.'));
-      if (tasaNum == null || tasaNum <= 0) throw Exception("Tasa inválida");
-
-      final res = await http.post(
-        Uri.parse("https://quotesys-backend.onrender.com/config/tasa"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"tasa_dolar": tasaNum}),
-      );
-
-      if (res.statusCode == 200) _mostrarSnackBar("Tasa actualizada", Colors.green);
-    } catch (e) {
-      _mostrarSnackBar(e.toString(), AppColors.error);
-    } finally {
-      if (mounted) setState(() => _isSavingTasa = false);
-    }
-  }
-
+}
   Future<void> _updateUser() async {
     FocusScope.of(context).unfocus();
     if (_nombreCtrl.text.trim().isEmpty || _usuarioCtrl.text.trim().isEmpty) {
@@ -149,7 +140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (_passCtrl.text.isNotEmpty) body['contrasena'] = _passCtrl.text.trim();
 
       final res = await http.put(
-        Uri.parse("https://quotesys-backend.onrender.com/api/usuarios/${widget.usuarioId}"),
+        Uri.parse("http://127.0.0.1:8000/api/usuarios/${widget.usuarioId}"),
         headers: {"Content-Type": "application/json"},
         body: jsonEncode(body),
       );
@@ -179,6 +170,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: AppColors.bg,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: const Text("CONFIGURACIÓN", style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 2, fontSize: 18, color: Colors.white)),
         backgroundColor: Colors.transparent,
         elevation: 0,

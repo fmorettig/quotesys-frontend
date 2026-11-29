@@ -7,6 +7,7 @@ import '../theme/app_colors.dart';
 import '../services/factura_service.dart'; 
 import '../services/ticket_pdf_service.dart';
 import '../services/pdf_service.dart'; // IMPORTANTE: El servicio del presupuesto profesional
+import '../services/config_service.dart';
 
 class DetallePresupuestoScreen extends StatefulWidget {
   final Presupuesto presupuesto;
@@ -29,6 +30,11 @@ class _DetallePresupuestoScreenState extends State<DetallePresupuestoScreen> {
   final PresupuestoService _service = PresupuestoService();
   final FacturaService _facturaService = FacturaService(); 
   bool _isUpdating = false;
+  bool _isGeneratingPdf = false;
+String get _nombreAutor =>
+    (widget.usuarioNombre != null && widget.usuarioNombre!.isNotEmpty)
+        ? widget.usuarioNombre!
+        : ConfigService.usuarioActualNombre;
   late String _estadoActual;
 
   @override
@@ -37,8 +43,12 @@ class _DetallePresupuestoScreenState extends State<DetallePresupuestoScreen> {
     _estadoActual = widget.presupuesto.estado;
   }
 
-  /// Genera y abre el PDF profesional del presupuesto (La cotización formal)
-  Future<void> _verPresupuestoPdf() async {
+
+Future<void> _verPresupuestoPdf() async {
+  if (_isGeneratingPdf) return;
+  setState(() => _isGeneratingPdf = true);
+
+  try {
     final clienteData = Cliente(
       id: widget.presupuesto.clienteId,
       nombre: widget.presupuesto.clienteNombre ?? "Cliente General",
@@ -47,121 +57,131 @@ class _DetallePresupuestoScreenState extends State<DetallePresupuestoScreen> {
       direccion: widget.presupuesto.clienteDireccion,
     );
 
-    await PdfService.generarPresupuestoPDF(
+    final ok = await PdfService.generarPresupuestoPDF(
       cliente: clienteData,
       concepto: widget.presupuesto.concepto,
       subConcepto: widget.presupuesto.subConcepto ?? "",
       partidas: widget.presupuesto.items,
       tasa: widget.presupuesto.tasaBcv,
       numeroPresupuesto: widget.presupuesto.numeroControl ?? "S/N",
-      usuarioNombre: widget.usuarioNombre ?? 'Usuario Desconocido',
-    );
-  }
-
-  /// Recupera la factura existente y abre la previsualización del ticket térmico
-  Future<void> _reimprimirDesdeDetalle() async {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Obteniendo ticket oficial...")),
+      usuarioNombre: _nombreAutor,
     );
 
-    try {
-      final factura = await _facturaService.getFacturaByPresupuestoId(widget.presupuesto.id!);
-      
-      if (factura != null && mounted) {
-        final clienteData = Cliente(
-          id: factura.clienteId,
-          nombre: widget.presupuesto.clienteNombre ?? "Cliente General",
-          email: "", 
-          telefono: "",
-        );
-
-        await TicketPdfService.generarFacturaPDF(
-          cliente: clienteData,
-          factura: factura,
-          partidas: widget.presupuesto.items,
-        );
-      } else {
-        throw Exception("No se encontró la factura");
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Error: No se pudo recuperar la factura del servidor"), 
-            backgroundColor: Colors.orange
-          ),
-        );
-      }
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("No se pudo generar el PDF del presupuesto"),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
     }
+  } finally {
+    if (mounted) setState(() => _isGeneratingPdf = false);
   }
+}
 
-  /// Cambia el estado del presupuesto y genera factura si es "Aprobado"
-  Future<void> _cambiarEstado(String nuevoEstado) async {
-    setState(() => _isUpdating = true);
+Future<void> _reimprimirDesdeDetalle() async {
+  if (_isGeneratingPdf) return;
+  setState(() => _isGeneratingPdf = true);
 
-    try {
-      bool exito = await _service.actualizarEstado(
-        widget.presupuesto.id!,
-        nuevoEstado,
+  try {
+    final factura = await _facturaService.getFacturaByPresupuestoId(
+      widget.presupuesto.id!,
+    );
+
+    if (factura != null && mounted) {
+      final clienteData = Cliente(
+        id: factura.clienteId,
+        nombre: widget.presupuesto.clienteNombre ?? "Cliente General",
+        email: "",
+        telefono: "",
       );
 
-      if (exito) {
-        if (mounted) setState(() => _estadoActual = nuevoEstado);
-        
-        if (nuevoEstado == "Aprobado") {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Generando factura...")),
+      await TicketPdfService.generarFacturaPDF(
+        cliente: clienteData,
+        factura: factura,
+        partidas: widget.presupuesto.items,
+        usuarioNombre: _nombreAutor,
+      );
+    } else {
+      throw Exception("No se encontró la factura");
+    }
+  } catch (e) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Error: No se pudo recuperar la factura del servidor"),
+          backgroundColor: Colors.orange,
+        ),
+      );
+    }
+  } finally {
+    if (mounted) setState(() => _isGeneratingPdf = false);
+  }
+}
+
+Future<void> _cambiarEstado(String nuevoEstado) async {
+  setState(() => _isUpdating = true);
+
+  try {
+    bool exito = await _service.actualizarEstado(
+      widget.presupuesto.id!,
+      nuevoEstado,
+    );
+
+    if (exito) {
+      ConfigService.notificarCambioPresupuestos();
+      if (mounted) setState(() => _estadoActual = nuevoEstado);
+
+      if (nuevoEstado == "Aprobado") {
+        final factura = await _facturaService.generarFactura(
+          widget.presupuesto.id!,
+        );
+
+        if (factura != null && mounted) {
+          final clienteData = Cliente(
+            id: factura.clienteId,
+            nombre: widget.presupuesto.clienteNombre ?? "Cliente General",
+            email: "",
+            telefono: "",
           );
 
-          final factura = await _facturaService.generarFactura(widget.presupuesto.id!);
-          
-          if (factura != null) {
-            await Future.delayed(const Duration(seconds: 1));
-
-            if (mounted) {
-              final clienteData = Cliente(
-                id: factura.clienteId,
-                nombre: widget.presupuesto.clienteNombre ?? "Cliente General",
-                email: "",
-                telefono: "",
-              );
-
-              await TicketPdfService.generarFacturaPDF(
-                cliente: clienteData,
-                factura: factura,
-                partidas: widget.presupuesto.items,
-                usuarioNombre: widget.usuarioNombre ?? 'Usuario Desconocido',
-              );
-            }
-          }
-        }
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text("Presupuesto $nuevoEstado correctamente"),
-              backgroundColor: const Color(0xFF00E676),
-            ),
+          await TicketPdfService.generarFacturaPDF(
+            cliente: clienteData,
+            factura: factura,
+            partidas: widget.presupuesto.items,
+            usuarioNombre: _nombreAutor,
           );
         }
-      } else {
-        throw Exception("Error en la respuesta del servidor");
       }
-    } catch (e) {
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Error al procesar la solicitud"),
-            backgroundColor: Colors.redAccent,
+          SnackBar(
+            content: Text("Presupuesto $nuevoEstado correctamente"),
+            backgroundColor: const Color(0xFF00E676),
           ),
         );
       }
-    } finally {
-      if (mounted) {
-        setState(() => _isUpdating = false);
-      }
+    } else {
+      throw Exception("Error en la respuesta del servidor");
     }
+  } catch (e) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("Error al procesar la solicitud"),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
+  } finally {
+    if (mounted) setState(() => _isUpdating = false);
   }
+}
+
+
+
 
   @override
   Widget build(BuildContext context) {
