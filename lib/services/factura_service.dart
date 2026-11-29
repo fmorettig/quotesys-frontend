@@ -4,7 +4,7 @@ import '../models/factura_model.dart';
 
 class FacturaService {
   // CORRECCIÓN: Usamos la IP de tu red local para que el celular encuentre el backend
-  final String baseUrl = "http://127.0.0.1:8000/api";
+  final String baseUrl = "https://quotesys-backend.vercel.app/api";
 
   // Buscar factura específica por el ID del presupuesto
   Future<Factura?> getFacturaByPresupuestoId(int presupuestoId) async {

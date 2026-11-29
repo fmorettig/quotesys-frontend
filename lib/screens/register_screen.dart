@@ -41,7 +41,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final url = Uri.parse('http://127.0.0.1:8000/api/auth/register');
+      final url = Uri.parse('https://quotesys-backend.vercel.app/api/auth/register');
       
       final response = await http.post(
         url,

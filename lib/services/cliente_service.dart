@@ -3,7 +3,7 @@ import 'package:http/http.dart' as http;
 import '../models/cliente_model.dart';
 
 class ClienteService {
-  final String urlBase = "http://127.0.0.1:8000/clientes";
+  final String urlBase = "https://quotesys-backend.vercel.app/clientes";
 
   Future<List<Cliente>> getAll() async {
     try {

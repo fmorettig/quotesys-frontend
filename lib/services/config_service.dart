@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 class ConfigService {
-  static const String baseUrl = "http://127.0.0.1:8000";
+  static const String baseUrl = "https://quotesys-backend.vercel.app";
 
   static final ValueNotifier<double> tasaNotifier = ValueNotifier<double>(1.0);
   static final ValueNotifier<bool> cargandoTasa = ValueNotifier<bool>(true);

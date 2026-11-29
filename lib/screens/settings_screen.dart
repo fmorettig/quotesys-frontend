@@ -140,7 +140,7 @@ Future<void> _saveConfig() async {
       if (_passCtrl.text.isNotEmpty) body['contrasena'] = _passCtrl.text.trim();
 
       final res = await http.put(
-        Uri.parse("http://127.0.0.1:8000/api/usuarios/${widget.usuarioId}"),
+        Uri.parse("https://quotesys-backend.vercel.app/api/usuarios/${widget.usuarioId}"),
         headers: {"Content-Type": "application/json"},
         body: jsonEncode(body),
       );
