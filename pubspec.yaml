@@ -19,6 +19,8 @@ dependencies:
   # LIBRERÍAS PARA EL PDF (Agrégalas aquí)
   pdf: ^3.11.1
   printing: ^5.13.2
+  local_auth: ^2.3.0
+  shared_preferences: ^2.3.2
 
 dev_dependencies:
   flutter_test:
@@ -35,3 +37,4 @@ flutter:
     - assets/icono.png
     - assets/personal_monotipo1.png
     - assets/fonts/
+    
